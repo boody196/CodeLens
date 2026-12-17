@@ -10,7 +10,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import models  # noqa: F401  (registers the tables)
-from .db import Base, SessionLocal, engine
+from sqlalchemy import text
+
+from .db import IS_SQLITE, SERVERLESS, Base, SessionLocal, engine
 from .routers import admin, assignments, auth, courses, insight, submissions
 from .seed import seed
 from .services.feedback import CatalogManager
@@ -23,13 +25,22 @@ STATIC_DIR = Path(os.getenv("STATIC_DIR", Path(__file__).resolve().parent.parent
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(engine)
-    with SessionLocal() as db:
-        LanguageRegistry.load_config_file(db)
-        CatalogManager.seed(db)
-        if os.getenv("SEED_DEMO", "true").lower() != "false":
-            seed(db)
-    if os.getenv("START_WORKERS", "true").lower() != "false":
+    # Several serverless instances can cold-start at once: one Postgres advisory lock makes setup run once.
+    with engine.connect() as lock_conn:
+        if not IS_SQLITE:
+            lock_conn.execute(text("SELECT pg_advisory_lock(251251)"))
+        try:
+            Base.metadata.create_all(engine)
+            with SessionLocal() as db:
+                LanguageRegistry.load_config_file(db)
+                CatalogManager.seed(db)
+                if os.getenv("SEED_DEMO", "true").lower() != "false":
+                    seed(db)
+        finally:
+            if not IS_SQLITE:
+                lock_conn.execute(text("SELECT pg_advisory_unlock(251251)"))
+                lock_conn.commit()
+    if not SERVERLESS and os.getenv("START_WORKERS", "true").lower() != "false":
         workers.start()
     yield
 
@@ -47,14 +58,18 @@ def health():
     return {"status": "ok"}
 
 
-if STATIC_DIR.exists():
-    app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
+# On Vercel the built frontend lives in /public (served by the CDN); only the SPA entry page is bundled here.
+SPA_INDEX = STATIC_DIR / "index.html" if (STATIC_DIR / "index.html").exists() else Path(__file__).with_name("spa_index.html")
+
+if SPA_INDEX.exists():
+    if (STATIC_DIR / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
         if path.startswith("api/"):
             raise HTTPException(404)
         f = STATIC_DIR / path
-        if path and f.is_file():
+        if path and STATIC_DIR.exists() and f.is_file():
             return FileResponse(f)
-        return FileResponse(STATIC_DIR / "index.html")
+        return FileResponse(SPA_INDEX)

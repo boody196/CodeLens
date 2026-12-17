@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import models as m
-from ..db import get_db
+from ..db import SERVERLESS, get_db
 from ..services.identity import AccountManager, admin_only, current_user
 from ..services.platform import AuditLogManager, SettingsManager, StatisticsManager
 from ..services.queue import QueueStatsManager, workers
@@ -175,6 +175,8 @@ def stats(db: Session = Depends(get_db), admin: m.User = Depends(admin_only)):
 def monitoring(db: Session = Depends(get_db), admin: m.User = Depends(admin_only)):
     ws = db.scalars(select(m.WorkerStatus).order_by(m.WorkerStatus.name)).all()
     alive = {n: t.is_alive() for n, (_, t) in workers.workers.items()}
+    if SERVERLESS:  # the inline worker runs inside each request, so it is always available
+        alive = {w.name: True for w in ws}
     recent = db.scalars(select(m.Job).order_by(m.Job.id.desc()).limit(15)).all()
     return {"workers": [{"name": w.name, "status": w.status if alive.get(w.name, False) else "down", "current_job": w.current_job,
                          "jobs_done": w.jobs_done, "restarts": w.restarts, "last_heartbeat": iso(w.last_heartbeat)} for w in ws],
@@ -189,6 +191,8 @@ def monitoring(db: Session = Depends(get_db), admin: m.User = Depends(admin_only
 @router.post("/admin/workers/{name}/crash")
 def crash_worker(name: str, db: Session = Depends(get_db), admin: m.User = Depends(admin_only)):
     """Demo control: stops a worker so the automatic restart (24.4) and alert (24.3) can be shown."""
+    if SERVERLESS:
+        raise HTTPException(400, "This deployment judges inside each request (serverless), so there are no worker threads to crash. Run with Docker to demo the restart.")
     if name not in workers.workers:
         raise HTTPException(404, "Worker not found.")
     workers.crash(name)
