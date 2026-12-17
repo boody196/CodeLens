@@ -4,7 +4,7 @@
 
 CSE251 Software Engineering project, Alamein International University, Fall 2026. This repository is the full implementation of the design in our PM1 and PM2 reports (use cases, architecture Level 0-3, class diagrams after SOLID, DFDs and sequence diagrams).
 
-- **Live website:** _add your deployed URL here_
+- **Live website:** https://codelensswds.vercel.app/
 - **Demo video:** _add the video link here_
 - **Clickable UI prototype:** https://claude.ai/artifact/M4vdArrtD42rxUWYDBDt1s (share it with view access before submitting)
 
