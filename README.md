@@ -43,7 +43,7 @@ Three user types, each with its own pages:
 | Backend | Python 3.12, FastAPI, SQLAlchemy 2 |
 | Database | PostgreSQL (SQLite works for quick local runs) |
 | Sandbox | Separate process per run with CPU / memory / process / output limits (`setrlimit`), its own network namespace, runs as the unprivileged `nobody` user in a fresh temporary folder; Python 3 and g++ (C++17) |
-| Deployment | One Docker image (frontend built into the backend) on Render, with a managed PostgreSQL database |
+| Deployment | Vercel (FastAPI function + React on the CDN) with a Neon PostgreSQL database; a Docker image and Render blueprint are also included |
 
 ## How the code follows our diagrams
 
@@ -130,7 +130,9 @@ It logs in as every role and checks submitting and judging, hidden-test protecti
 
 ## Deployment
 
-See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). In short: on Render choose **New → Blueprint**, pick this repository, and `render.yaml` creates the web service and the PostgreSQL database.
+See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). In short: on Vercel choose **Add New → Project**, import this repository, add a Neon Postgres database from the **Storage** tab (it sets `DATABASE_URL`), and deploy. `index.py` is the entrypoint, `public/` holds the built frontend (rebuild it with `scripts/build_frontend.sh`).
+
+On Vercel there are no long-running worker threads, so each submission is judged inside its own request, and C++ cannot be compiled there (Python assignments work fully). The Docker image (`docker compose up`, or Render with `render.yaml`) runs the full design: background sandbox workers, automatic worker restart and C++ judging.
 
 ## Known limits
 

@@ -174,6 +174,7 @@ def seed(db: Session):
         dict(title="Factorial", language="cpp", deadline=now + timedelta(days=10),
              statement="Read n (0 <= n <= 20) and print n!.\n\nExample\nInput:\n5\nOutput:\n120",
              tests=[("5\n", False, 1), ("0\n", False, 1), ("15\n", True, 2), ("20\n", True, 2)],
+             expected=["120", "1", "1307674368000", "2432902008176640000"],
              ref="#include <iostream>\nint main(){long long n,f=1;std::cin>>n;for(long long i=2;i<=n;i++)f*=i;std::cout<<f<<std::endl;}\n"),
         dict(title="Count primes", language="python", deadline=now + timedelta(hours=20),
              statement="Read n and print how many prime numbers are <= n.\n\nExample\nInput:\n10\nOutput:\n4",
@@ -188,15 +189,20 @@ def seed(db: Session):
         db.add(a)
         db.flush()
         GradingPolicyManager.get(db, a.id)
-        for i, (inp, hidden, w) in enumerate(sp["tests"]):
-            db.add(m.TestCase(assignment_id=a.id, input=inp, expected_output="", hidden=hidden, weight=w, position=i))
+        known = sp.get("expected") or [""] * len(sp["tests"])
+        for i, ((inp, hidden, w), exp) in enumerate(zip(sp["tests"], known)):
+            db.add(m.TestCase(assignment_id=a.id, input=inp, expected_output=exp, hidden=hidden, weight=w, position=i))
         db.add(m.ReferenceSolution(assignment_id=a.id, code=sp["ref"]))
         assignments.append(a)
     db.add(m.Assignment(course_id=course.id, title="Reverse a string (draft)", statement="Read a line and print it reversed.",
                         language="python", deadline=now + timedelta(days=21), status="draft"))
     db.commit()
     for a in assignments:
-        ReferenceManager.generate_expected(db, a)
+        try:
+            ReferenceManager.generate_expected(db, a)
+        except Exception as exc:  # e.g. no C++ compiler on a serverless host: keep the known outputs
+            db.rollback()
+            print(f"seed: kept stored expected outputs for {a.title}: {getattr(exc, 'detail', exc)}")
 
     by_email = {s.email: s for s in students}
     for email, subs in STUDENT_SUBS.items():

@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import models as m
-from ..db import IS_SQLITE, SessionLocal
+from ..db import IS_SQLITE, SERVERLESS, SessionLocal
 from .assessment import GradingPolicyManager, ReferenceManager, TestCaseManager
 from .feedback import TaggingManager
 from .judging import COMPILE, JudgeManager
@@ -53,7 +53,14 @@ class TicketManager:
         job = m.Job(submission_id=sub.id)
         db.add(job)
         db.commit()
-        _wake.set()
+        if SERVERLESS:
+            # No background workers on a serverless host: judge now, inside this request.
+            inline = DispatchManager("inline-worker")
+            job_id = inline.claim()
+            if job_id is not None:
+                inline.process(job_id)
+        else:
+            _wake.set()
         return job
 
 

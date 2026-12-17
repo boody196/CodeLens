@@ -8,12 +8,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import models as m
-from ..db import get_db
+from ..db import SERVERLESS, get_db
 from ..services.assessment import GradingPolicyManager, ReferenceManager, TestCaseManager
 from ..services.identity import current_user
 from ..services.notifications import NotificationManager
 from ..services.platform import SettingsManager
-from ..services.queue import TicketManager
+from ..services.queue import TicketManager, send_deadline_reminders
 from ..services.sandbox import LanguageRegistry
 from .common import (assignment_json, assignment_member, assignment_staff, course_member, course_staff,
                      is_course_staff, iso, test_json)
@@ -97,6 +97,8 @@ def list_assignments(course_id: int, db: Session = Depends(get_db), user: m.User
 
 @router.get("/me/assignments")
 def my_upcoming(db: Session = Depends(get_db), user: m.User = Depends(current_user)):
+    if SERVERLESS:  # no monitor thread on a serverless host: check reminders when students open their list
+        send_deadline_reminders(db)
     course_ids = [e.course_id for e in db.scalars(select(m.Enrollment).where(m.Enrollment.user_id == user.id, m.Enrollment.role == "student"))]
     rows = db.scalars(select(m.Assignment).where(m.Assignment.course_id.in_(course_ids or [0]), m.Assignment.status == "published")
                       .order_by(m.Assignment.deadline)).all()
