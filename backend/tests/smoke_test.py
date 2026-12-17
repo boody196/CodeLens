@@ -83,8 +83,12 @@ assert b"email" in ok(c.get(f"/api/assignments/{a0}/grades.csv", headers=dr))
 # monitoring
 mon = ok(c.get("/api/admin/monitoring", headers=admin))
 print("workers", [(w["name"], w["status"]) for w in mon["workers"]], "queue", mon["queue_length"])
-ok(c.post("/api/admin/workers/worker-1/crash", headers=admin))
-time.sleep(8)
+r = c.post("/api/admin/workers/worker-1/crash", headers=admin)
+if r.status_code == 400:  # serverless deployment: judging runs inline, no worker threads
+    print("crash demo skipped:", r.json()["detail"][:60])
+else:
+    ok(r)
+    time.sleep(8)
 mon = ok(c.get("/api/admin/monitoring", headers=admin))
 print("after crash", [(w["name"], w["status"], w["restarts"]) for w in mon["workers"]], [a["kind"] for a in mon["alerts"]][:3])
 
