@@ -1,0 +1,4 @@
+[
+  {"key": "python", "name": "Python 3", "file_name": "main.py", "compile_cmd": "", "run_cmd": "python3 -I -S main.py"},
+  {"key": "cpp", "name": "C++17", "file_name": "main.cpp", "compile_cmd": "g++ -std=c++17 -O2 -o main main.cpp", "run_cmd": "./main"}
+]
