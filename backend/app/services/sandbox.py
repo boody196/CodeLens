@@ -12,6 +12,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -145,8 +146,13 @@ class ProcessRuntime(IContainerRuntime):
                                processes=limits.processes, output_bytes=limits.output_bytes) if compile_step else limits
         wall = run_limits.time_ms / 1000 * 2 + 1
         start = time.perf_counter()
+        argv = shlex.split(cmd)
+        if argv and argv[0] in ("python3", "python") and not shutil.which(argv[0]):
+            argv[0] = sys.executable  # serverless images keep Python outside the usual PATH
+        if argv and not (shutil.which(argv[0]) or os.path.exists(os.path.join(box, argv[0]))):
+            return ExecResult(stderr=f"{argv[0]}: not installed on this server", exit_code=127)
         try:
-            p = subprocess.Popen(shlex.split(cmd), cwd=box, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            p = subprocess.Popen(argv, cwd=box, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, preexec_fn=self.lm.preexec(run_limits))
         except FileNotFoundError as exc:
             return ExecResult(stderr=str(exc), exit_code=127)

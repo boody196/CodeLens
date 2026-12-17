@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import models as m
-from ..db import SessionLocal
+from ..db import SERVERLESS, SessionLocal
 
 K = 5  # k-gram size
 WINDOW = 4  # winnowing window
@@ -208,7 +208,10 @@ class ComparisonManager:
         run = m.SimilarityRun(assignment_id=a.id)
         db.add(run)
         db.commit()
-        threading.Thread(target=self._run, args=(run.id,), daemon=True).start()
+        if SERVERLESS:
+            self._run(run.id)  # no background threads on a serverless host
+        else:
+            threading.Thread(target=self._run, args=(run.id,), daemon=True).start()
         return run
 
     def _final_submissions(self, db: Session, assignment_id: int) -> list[m.Submission]:
