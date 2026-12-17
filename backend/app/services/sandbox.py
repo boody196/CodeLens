@@ -147,15 +147,23 @@ class ProcessRuntime(IContainerRuntime):
         wall = run_limits.time_ms / 1000 * 2 + 1
         start = time.perf_counter()
         argv = shlex.split(cmd)
-        if argv and argv[0] in ("python3", "python") and not shutil.which(argv[0]):
-            argv[0] = sys.executable  # serverless images keep Python outside the usual PATH
-        if argv and not (shutil.which(argv[0]) or os.path.exists(os.path.join(box, argv[0]))):
-            return ExecResult(stderr=f"{argv[0]}: not installed on this server", exit_code=127)
+        if argv and argv[0] in ("python3", "python"):
+            # Use the server's own interpreter. Serverless hosts (Vercel) keep Python outside /usr/bin and
+            # need its library path, which the cleared environment would otherwise drop.
+            argv[0] = sys.executable
+            env["PATH"] = os.path.dirname(sys.executable) + ":" + env["PATH"]
+            if os.getenv("LD_LIBRARY_PATH"):
+                env["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH"]
+        elif argv and not argv[0].startswith("./"):
+            found = shutil.which(argv[0])
+            if not found:
+                return ExecResult(stderr=f"{argv[0]}: not installed on this server", exit_code=127)
+            argv[0] = found
         try:
             p = subprocess.Popen(argv, cwd=box, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, preexec_fn=self.lm.preexec(run_limits))
-        except FileNotFoundError as exc:
-            return ExecResult(stderr=str(exc), exit_code=127)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return ExecResult(stderr=f"Could not start the program: {exc}", exit_code=127)
         out_chunks, err_chunks = [], []
 
         def pump(stream, sink):
