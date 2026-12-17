@@ -6,7 +6,7 @@ CSE251 Software Engineering project, Alamein International University, Fall 2026
 
 - **Live website:** _add your deployed URL here_
 - **Demo video:** _add the video link here_
-- **Clickable UI prototype:** _add the prototype link here_
+- **Clickable UI prototype:** https://claude.ai/artifact/M4vdArrtD42rxUWYDBDt1s (share it with view access before submitting)
 
 ## Team
 
